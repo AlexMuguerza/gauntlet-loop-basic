@@ -198,15 +198,47 @@ La lógica del gobernador vive en el paquete `gauntlet_core/` (archivos pequeño
 
 ### Quickstart
 
+Pasos para crear y correr un proyecto con el Gauntlet Loop:
+
+**1. Crear el proyecto**
+
 ```bash
-# 1. Crear proyecto
-python gauntlet.py init mi-app --goal "Una web de precios responsive y accesible"
+python gauntlet.py init mi-app --goal "describe en una frase el producto final"
+```
 
-# 2. Configurar (opcional)
-#    editar gauntlet.yaml: research_phase, auto_verifiers, verifiers, boundary, harness
+Genera `mi-app/` con `gauntlet.yaml`, `bar/`, `templates/` y `workbench.md`.
 
-# 3. Dejarlo solo (investiga, define su propia barra y verificadores, y construye)
-python gauntlet.py run
+**2. Configurar `mi-app/gauntlet.yaml`**
+
+- `objective`: estado concreto e inspeccionable que debe volverse verdadero.
+- `bar_description` + referencias en `bar/referencias.md` (capturas, ejemplos, criterios de calidad reales).
+- `verifiers`: comandos que prueban el objetivo (`python -m pytest`, lint, build, etc.).
+- `boundary`: `max_waves`, `max_minutes`, `stagnation` (topes del loop).
+- `harness`: `preset: opencode` (o `claude` / `codex`).
+- `critic_visual` (opcional): `model` + `urls` para activar el gate visual con Playwright.
+
+**3. Diagnóstico (recomendado)**
+
+```bash
+python gauntlet.py doctor -p mi-app
+```
+
+Verifica Python, git, playwright, el harness en el PATH + su autenticación, el crítico visual y los verificadores.
+
+**4. Lanzar el loop**
+
+```bash
+python gauntlet.py run -p mi-app
+```
+
+Investiga solo (si falta `research/`), luego construye por waves hasta cumplir la barra, agotar el presupuesto o escalar a juicio humano.
+
+**5. Seguimiento**
+
+```bash
+python gauntlet.py status -p mi-app   # estado y progreso
+python gauntlet.py stop -p mi-app     # detención cooperativa
+python gauntlet.py report -p mi-app   # reporte final auditable (report.html)
 ```
 
 ---

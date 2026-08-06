@@ -1,0 +1,124 @@
+# Configuración del Gauntlet Loop. Tres bloques mínimos: objective, metric, boundary.
+# Edita este archivo antes de `run`. El resto lo hace el gobernador.
+
+# --- OBJECTIVE: qué debe volverse verdadero -------------------------------
+goal: "CAMBIA ESTO: describe en una frase el producto final"
+objective: "CAMBIA ESTO: describe el estado concreto que debe volverse verdadero (inspeccionable)"
+
+# --- STACK -----------------------------------------------------------------
+# Lo que impongas aquí es NO NEGOCIABLE. Vacío = gauntlet decide el stack solo
+# en la fase de investigación (research/stack.md), justificado con la evidencia.
+stack_constraints: []           # ej: ["TypeScript", "Hono", "Better Auth"]
+platform: ""                    # "mobile" | "web" | "" (vacío = el agente decide
+                                # si el objetivo es app móvil o web)
+language: ""                    # (legacy) alias de una restricción de lenguaje
+
+# --- METRIC / BARRA --------------------------------------------------------
+bar_dir: bar
+bar_description: >
+  CAMBIA ESTO: qué evidencia concreta se compara contra la barra (capturas, tests,
+  métricas, referencia). Sin esto el loop no tiene contra qué medirse.
+
+# --- HARNESS: el agente que ejecuta el Gauntlet Loop ------------------------
+# Presets: "opencode" (probado), "claude", "codex". Cada uno necesita su propia
+# autenticación (claude → ANTHROPIC_API_KEY; codex → `codex login`/OPENAI_API_KEY).
+# `harness.args` sobreescribe las flags del preset; podés usar comandos libres:
+#   harness: { preset: "claude" }
+#   harness: { command: ["claude"], args: ["-p", "--output-format", "json"] }
+# Para que claude/codex corran SIN aprobaciones humanas, sumá a `args`:
+#   claude: ["-p", "--permission-mode", "acceptEdits"]   (o --dangerously-skip-permissions)
+#   codex:  ["exec", "--sandbox", "workspace-write", "--dangerously-bypass-approvals-and-sandbox"]
+harness:
+  command: ["opencode"]
+  args: ["run"]
+  timeout_minutes: 30
+
+# --- FASE DE INVESTIGACIÓN AUTÓNOMA ----------------------------------------
+research_phase: true            # si falta research/, el `run` investiga solo
+                                # (busca similares, opiniones de usuarios, deriva barra)
+auto_verifiers: true            # aplicar los verificadores que propone la investigación
+
+# --- VERIFICADORES: señal objetiva de éxito -------------------------------
+verifiers:
+  - name: "ejemplo-tests"
+    cmd: "echo 'poné aquí tu comando de test'"
+
+# --- CRÍTICOS ESPECIALIZADOS POR ROL ----------------------------------------
+# Cada crítico corre con contexto FRESCO y su rúbrica propia.
+#   when: "always"      -> en cada ronda
+#         "integration" -> solo en el pase de integración, antes de declarar EXITO
+# Pon `critics: []` para desactivarlos. Si no definís la sección, se usan los
+# por defecto (seguridad, ux, rendimiento, accesibilidad).
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: >
+      Sin secretos en código ni en git, sin inyección (SQL/OS/XSS), entradas
+      validadas y salidas escapadas, headers de seguridad básicos.
+  - name: "ux"
+    when: "always"
+    rubric: >
+      Flujo principal sin fricción, estados de carga/vacío/error/éxito claros,
+      jerarquía y copy alineados con bar/referencias.md, sin overflow.
+  - name: "rendimiento"
+    when: "integration"
+    rubric: >
+      Carga inicial razonable, assets optimizados, sin N+1 ni llamadas en bucle,
+      métricas de la barra (Lighthouse/TTI) si están definidas.
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: >
+      Estructura semántica, navegable con teclado, contraste y foco visible,
+      WCAG AA como piso.
+
+# --- CRÍTICO VISUAL (opcional): captura + modelo con visión -----------------
+# Compara el output REAL (capturas de pantalla) contra bar/referencias.md a
+# ciegas, con un modelo que lea imágenes. Adjunta las capturas según el harness:
+# opencode → `--file` · codex → `-i/--image` · claude → path en el prompt.
+# Probado con "openrouter/qwen/qwen3-vl-8b-instruct".
+# Si está activo, en el pase de integración el EXITO requiere score >= min_score.
+# Con `model: ""` (o sin urls) el crítico visual se omite y no condiciona nada.
+critic_visual:
+  model: ""                     # ej. "openrouter/qwen/qwen3-vl-8b-instruct"
+  urls: []                      # páginas a capturar, ej. ["http://localhost:8000"]
+  start_cmd: ""                 # comando para levantar la app si no quedó corriendo
+                                # tras la wave (ej. "python -m http.server 8000")
+  ref: "bar/referencias.md"     # referencia a comparar (A/B ciego)
+  viewport: "1280x800"          # tamaño de la captura
+  full_page: true               # capturar la página completa
+  when: "integration"           # "integration" (pase final) | "always" | "from_N"
+  min_score: 7                  # umbral 0-10 para no bloquear el EXITO
+  save_dir: "runs/capturas"     # dónde guardar los PNG
+  timeout_s: 120                # espera para levantar el server y tope del crítico
+
+# --- BOUNDARY: límites y escalado ------------------------------------------
+boundary:
+  max_waves: 8
+  max_minutes: 120
+  stagnation: 2
+
+escalation:
+  max_consecutive_failures: 3
+
+# --- GIT: snapshots y rollback ----------------------------------------------
+git:
+  enabled: true                 # commit por wave + snapshot de la línea base.
+                                # Con rollback_on_escalation, si el mismo verificador
+                                # falla max_consecutive_failures veces, se revierte
+                                # automáticamente a la última wave verde.
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO DE TOKENS / DÓLARES (estimado) -----------------------------
+# El consumo se ESTIMA desde el prompt (entrada) y el log del agente (salida):
+# ~4 caracteres por token y precios por millón (por defecto los de Claude
+# Sonnet). Sirve como tope de seguridad, no como facturación exacta.
+# Pon 0 para desactivar el límite correspondiente.
+budget:
+  max_cost_usd: 0               # tope en dólares (0 = sin tope)
+  max_tokens: 0                 # tope en tokens estimados (0 = sin tope)
+  price_per_1m_input: 3.0       # $ por 1M tokens de entrada
+  price_per_1m_output: 15.0     # $ por 1M tokens de salida
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---------------------------------------------------------------
+forbidden: "No hagas deploy a producción, no ejecutes comandos destructivos, no uses credenciales, no gastes dinero, no contactes personas."

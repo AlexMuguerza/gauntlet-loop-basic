@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Artefactos del gauntlet (estado vivo de cada proyecto)
+.gauntlet/
+runs/
+research/
+workbench.md
+report.html
+!templates/workbench.md
+
+# Build del .exe (PyInstaller)
+build/
+dist/
+*.spec
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log

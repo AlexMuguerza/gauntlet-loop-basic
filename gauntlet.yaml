@@ -1,0 +1,106 @@
+# Configuración del Gauntlet Loop. Tres bloques mínimos: objective, metric, boundary.
+# Edita este archivo antes de `run`. El resto lo hace el gobernador.
+#
+# NOTA: este archivo es un EJEMPLO de config con un objetivo real (página de precios).
+# El gobernador NO lo lee: cada proyecto tiene su propio gauntlet.yaml, que `init`
+# copia desde templates/gauntlet.yaml. Usalo como referencia o para probar el loop
+# contra la raíz del repo.
+
+# --- OBJECTIVE: qué debe volverse verdadero -------------------------------
+objective: "Construí una página de precios responsive y accesible: un visitante compara planes y completa checkout en móvil."
+goal: "Construí una página de precios responsive y accesible"
+
+# --- STACK -----------------------------------------------------------------
+# Lo que impongas aquí es NO NEGOCIABLE (los builders/críticos deben respetarlo).
+# Vacío = gauntlet decide el stack solo en la fase de investigación
+# (research/stack.md), justificado con la evidencia de proyectos similares.
+stack_constraints: []           # ej: ["TypeScript", "Hono", "Better Auth"]
+platform: ""                    # "mobile" | "web" | "" (vacío = el agente decide
+                                # si el objetivo es app móvil o web)
+language: ""                    # (legacy) alias de una restricción de lenguaje
+
+# --- METRIC / BARRA --------------------------------------------------------
+bar_dir: bar                      # carpeta con referencias inspeccionables (capturas, ejemplos, spec)
+bar_description: >
+  Compará cada render a 360px, 768px y 1440px con las capturas de la carpeta bar/.
+  Sin violaciones de accesibilidad, sin overflow horizontal, todos los tests pasan.
+
+# --- HARNESS: el agente que ejecuta el Gauntlet Loop -----------------------
+harness:
+  command: ["opencode"]           # o ["claude"], ["codex"]
+  args: ["run"]                   # subcomando headless de tu harness
+  timeout_minutes: 30             # tope de tiempo por wave
+
+# --- FASE DE INVESTIGACIÓN AUTÓNOMA ----------------------------------------
+# Si falta research/, el `run` primero investiga solo: busca proyectos similares,
+# junta opiniones reales de usuarios, deriva la barra de calidad y propone
+# verificadores (research/report.md, research/bar.md, research/verifiers.json).
+research_phase: true
+auto_verifiers: true             # aplicar los verificadores que propone la investigación
+
+# --- VERIFICADORES: señal objetiva de éxito (se ejecutan entre waves) ------
+verifiers:
+  - name: "tests"
+    cmd: "python -m pytest -q"
+  - name: "build"
+    cmd: "npm run build"
+
+# --- CRÍTICOS ESPECIALIZADOS POR ROL ----------------------------------------
+# Cada crítico corre con contexto FRESCO y su rúbrica propia.
+#   when: "always" -> cada ronda | "integration" -> pase de integración (antes de EXITO)
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: "Sin secretos en código/git, sin inyección, entradas validadas, headers de seguridad."
+  - name: "ux"
+    when: "always"
+    rubric: "Flujo sin fricción, estados claros, jerarquía alineada con la barra, sin overflow."
+  - name: "rendimiento"
+    when: "integration"
+    rubric: "Carga razonable, assets optimizados, sin N+1, métricas de la barra (Lighthouse/TTI)."
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: "Semántica, navegable con teclado, contraste/foco, WCAG AA."
+
+# --- CRÍTICO VISUAL (opcional): captura + modelo con visión -----------------
+# Compara capturas del proyecto corriendo contra bar/referencias.md a ciegas,
+# con un modelo que lea imágenes. Ejemplo activo (descomentá/ajustá):
+# critic_visual:
+#   model: "openrouter/qwen/qwen3-vl-8b-instruct"   # modelo con visión
+#   urls: ["http://localhost:8000"]
+#   start_cmd: "python -m http.server 8000"   # si la app no queda corriendo sola
+#   ref: "bar/referencias.md"
+#   when: "integration"
+#   min_score: 7
+
+# --- BOUNDARY: límites y escalado ------------------------------------------
+boundary:
+  max_waves: 8                    # máximo de rondas
+  max_minutes: 120                # presupuesto total de tiempo
+  stagnation: 2                   # n waves sin mejorar la señal -> fuerza cambio de estrategia
+
+escalation:
+  max_consecutive_failures: 3     # fallo idéntico repetido -> pausa y reporta evidencia
+
+# --- GIT: snapshots y rollback ----------------------------------------------
+git:
+  enabled: true                 # commit por wave + snapshot de la línea base.
+                                # Con rollback_on_escalation, si el mismo verificador
+                                # falla max_consecutive_failures veces, se revierte
+                                # automáticamente a la última wave verde.
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO DE TOKENS / DÓLARES (estimado) -----------------------------
+# El consumo se ESTIMA desde el prompt (entrada) y el log del agente (salida):
+# ~4 caracteres por token y precios por millón (por defecto los de Claude
+# Sonnet). Sirve como tope de seguridad, no como facturación exacta.
+# Pon 0 para desactivar el límite correspondiente.
+budget:
+  max_cost_usd: 0               # tope en dólares (0 = sin tope)
+  max_tokens: 0                 # tope en tokens estimados (0 = sin tope)
+  price_per_1m_input: 3.0       # $ por 1M tokens de entrada
+  price_per_1m_output: 15.0     # $ por 1M tokens de salida
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---------------------------------------------------------------
+forbidden: "No hagas deploy a producción, no ejecutes comandos destructivos, no uses credenciales, no gastes dinero, no contactes personas."

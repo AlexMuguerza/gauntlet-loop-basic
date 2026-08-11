@@ -1,0 +1,103 @@
+# Configuración del Gauntlet Loop — PWA offline-first (Vite + React)
+# Uso: python gauntlet.py run -p examples/pwa-offline
+
+# --- OBJECTIVE ---
+goal: "un PWA de notas que funciona offline con sincronización diferida"
+objective: "un PWA (Vite + React + TypeScript) de notas que carga y funciona 100% offline (service worker + cache), sincroniza en segundo plano cuando hay red (nota creada offline aparece tras reconectar), y cumple los criterios de installable de Lighthouse (PWA >=90)."
+
+# --- STACK ---
+stack_constraints: ["TypeScript", "React", "Vite"]
+platform: "web"
+
+# --- METRIC / BARRA ---
+bar_dir: bar
+bar_description: >
+  Con DevTools en modo offline la app sigue funcionando (service worker y cache
+  en frío: primera carga offline también). Lighthouse PWA >=90 y installable.
+  Sincronización diferida: crear una nota sin red y verla subir al reconectar
+  (verificable con un fake de la red en tests). Sin dependencia de una API propia
+  en producción.
+
+# --- HARNESS ---
+harness:
+  command: ["opencode"]
+  args: ["run"]
+  timeout_minutes: 30
+  stall_timeout_minutes: 10
+
+# --- FASE DE INVESTIGACIÓN ---
+research_phase: true
+auto_verifiers: true
+
+# --- VERIFICADORES GLOBALES ---
+verifiers:
+  - name: "types"
+    cmd: "npx tsc --noEmit"
+  - name: "build"
+    cmd: "npm run build"
+  - name: "tests"
+    cmd: "npm test"
+  - name: "lint"
+    cmd: "npm run lint"
+
+# --- CRÍTICOS ESPECIALIZADOS ---
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: >
+      Sin secretos en código ni git, sin exponer datos en el service worker,
+      saneamiento de entradas, headers básicos de seguridad.
+  - name: "ux"
+    when: "always"
+    rubric: >
+      Flujo principal sin fricción, estados de carga/vacío/error/éxito claros
+      (incluido el modo offline: aviso de "sin conexión"), jerarquía y copy
+      alineados con bar/referencias.md.
+  - name: "rendimiento"
+    when: "integration"
+    rubric: >
+      Carga inicial razonable, bundle moderado, caché del service worker
+      correcta, Lighthouse >=90, sin layout shift.
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: >
+      Estructura semántica, navegable con teclado, contraste y foco visible,
+      WCAG AA como piso.
+
+# --- CRÍTICO VISUAL (activálo con un model con visión) ---
+critic_visual:
+  model: ""                     # ej. "openrouter/qwen/qwen3-vl-8b-instruct"
+  urls: ["http://localhost:5173"]
+  start_cmd: "npm run dev"
+  ref: "bar/referencias.md"
+  viewport: "1280x800"
+  full_page: true
+  when: "integration"
+  min_score: 7
+  save_dir: "runs/capturas"
+  timeout_s: 120
+
+# --- BOUNDARY ---
+boundary:
+  max_waves: 8
+  max_minutes: 120
+  stagnation: 2
+
+escalation:
+  max_consecutive_failures: 3
+
+# --- GIT ---
+git:
+  enabled: true
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO ---
+budget:
+  max_cost_usd: 0
+  max_tokens: 0
+  price_per_1m_input: 3.0
+  price_per_1m_output: 15.0
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---
+forbidden: "No hagas deploy a producción, no ejecutes comandos destructivos, no uses credenciales, no gastes dinero, no contactes personas."

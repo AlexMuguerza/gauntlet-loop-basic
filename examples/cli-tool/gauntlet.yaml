@@ -1,0 +1,100 @@
+# Configuración del Gauntlet Loop — CLI de reportes (Python + Click)
+# Uso: python gauntlet.py run -p examples/cli-tool
+# Requiere Python 3.8+ y pytest en el entorno.
+
+# --- OBJECTIVE ---
+goal: "un CLI de reportes de gastos que exporta CSV y JSON"
+objective: "un CLI (Python + Click) que registre gastos con categoría y fecha, genere reportes semanales/mensuales, exporte a CSV y JSON, y con tests unitarios (pytest) y `--help` documentado en cada comando. Persistencia en un archivo JSON local."
+
+# --- STACK ---
+stack_constraints: ["Python", "Click"]
+platform: ""
+
+# --- METRIC / BARRA ---
+bar_dir: bar
+bar_description: >
+  `gastos add/report/export` funcionan de punta a punta: agregar un gasto,
+  generar el reporte del período, exportar a CSV/JSON (archivos válidos y con
+  los campos esperados). `pytest` en verde, `--help` documenta cada comando,
+  los errores de input son claros (categoría inválida, fecha mal formada).
+
+# --- HARNESS ---
+harness:
+  command: ["opencode"]
+  args: ["run"]
+  timeout_minutes: 30
+  stall_timeout_minutes: 10
+
+# --- FASE DE INVESTIGACIÓN ---
+research_phase: true
+auto_verifiers: true
+
+# --- VERIFICADORES GLOBALES ---
+verifiers:
+  - name: "tests"
+    cmd: "python -m pytest -q"
+  - name: "compila"
+    cmd: "python -c \"import importlib.util; assert importlib.util.find_spec('click')\""
+  - name: "help"
+    cmd: "python -m gastos --help"
+
+# --- CRÍTICOS ESPECIALIZADOS ---
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: >
+      Sin secretos en código ni git, sin comandos destructivos, rutas de archivos
+      saneadas, sin leer/escribir fuera del directorio de datos.
+  - name: "ux"
+    when: "always"
+    rubric: >
+      Comandos y flags intuitivos, mensajes de error claros, salida consistente,
+      `--help` completo, sin pasos de más.
+  - name: "rendimiento"
+    when: "integration"
+    rubric: >
+      Operaciones sobre datasets medianos (10k gastos) sin tiempos raros,
+      sin leer el archivo entero innecesariamente en cada comando.
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: >
+      Salida legible por terminal, sin asumir color (flags --no-color),
+      documentación accesible.
+
+# --- CRÍTICO VISUAL (no aplica a un CLI: desactivado) ---
+critic_visual:
+  model: ""
+  urls: []
+  start_cmd: ""
+  ref: "bar/referencias.md"
+  viewport: "1280x800"
+  full_page: true
+  when: "integration"
+  min_score: 7
+  save_dir: "runs/capturas"
+  timeout_s: 120
+
+# --- BOUNDARY ---
+boundary:
+  max_waves: 6
+  max_minutes: 90
+  stagnation: 2
+
+escalation:
+  max_consecutive_failures: 3
+
+# --- GIT ---
+git:
+  enabled: true
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO ---
+budget:
+  max_cost_usd: 0
+  max_tokens: 0
+  price_per_1m_input: 3.0
+  price_per_1m_output: 15.0
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---
+forbidden: "No ejecutes comandos destructivos, no uses credenciales, no gastes dinero, no contactes personas."

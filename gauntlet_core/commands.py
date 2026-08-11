@@ -12,13 +12,14 @@ from .constants import (APP_VERSION, EXIT_ERR, EXIT_ESCALATED, EXIT_OK,
 from .git import (git_available, git_cfg, git_commit, git_ensure, git_head,
                   git_reset_hard)
 from .harness import harness_auth, harness_bin, harness_cmd, launch_wave
+from .plan import load_plan, next_task, plan_status
 from .prompt import render_prompt
 from .report import write_report
 from .research import do_research, research_needed
 from .state import (_elapsed_minutes, interrupted_wave, load_state, save_state,
                     stop_flag)
 from .usage import estimate_usage, record_usage, usage_exceeded, usage_summary
-from .verifiers import verify_all
+from .verifiers import verify_all, verify_cmds
 from .visual import (_list_models, _visual_due, capture_pages, playwright_available,
                      visual_cfg, visual_critique)
 from .workbench import (append_workbench, parse_score, read_workbench_tail,
@@ -88,6 +89,12 @@ def cmd_run(args):
         print("El proyecto ya terminó con éxito. Usá --force para repetir.")
         return EXIT_OK
 
+    state.setdefault("plan_done", [])
+    plan = load_plan(proj)
+    if plan:
+        hechas, total = plan_status(plan, state.get("plan_done", []))
+        print("[gauntlet] Plan de investigación: %d tareas (%d hechas)." % (total, hechas))
+
     sync_templates(proj)
     cfg, _ = load_config(proj)
 
@@ -117,6 +124,7 @@ def cmd_run(args):
             state["score_series"] = []
             state["visual_score_series"] = []
             state["waves"] = []
+            state["plan_done"] = []
             state["git"] = {"last_green": None, "best_signal": None, "best_commit": None,
                             "commits": [], "rollbacks": []}
             state["usage"] = {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "waves": []}
@@ -213,8 +221,14 @@ def cmd_run(args):
             return EXIT_ESCALATED
 
         print("\n--- Ronda %d ---" % rnd)
+        # plan: la tarea asignada a esta wave (una por ronda).
+        assigned = next_task(plan, state.get("plan_done", []))
+        if assigned:
+            focus = ("Completá la tarea asignada de esta ronda (sección 'Tarea de esta ronda'). "
+                     "No avances a otras tareas del plan ni intentes terminar el objetivo "
+                     "completo: la siguiente ronda continúa el plan.")
         if pending and pending[0] == rnd:
-            rc, elapsed, timed_out, stopped = 0, 0, False, False
+            rc, elapsed, timed_out, stopped, stalled = 0, 0, False, False, False
             round_dir = pending[1]
             pending = None
             print("[gauntlet] Reutilizando ronda %d ya ejecutada (checkpoint)." % rnd)
@@ -222,9 +236,10 @@ def cmd_run(args):
             if (round_dir / "mission.md").exists():
                 mission = (round_dir / "mission.md").read_text(encoding="utf-8-sig")
         else:
-            mission = render_prompt(cfg, proj, rnd, focus)
-            rc, elapsed, timed_out, stopped, round_dir = launch_wave(cfg, proj, mission, rnd)
-        msg = "timed-out" if timed_out else ("STOP" if stopped else "exit=%d" % rc)
+            mission = render_prompt(cfg, proj, rnd, focus, plan_task=assigned)
+            rc, elapsed, timed_out, stopped, stalled, round_dir = launch_wave(cfg, proj, mission, rnd)
+        msg = "atascado (sin progreso)" if stalled else (
+            "timed-out" if timed_out else ("STOP" if stopped else "exit=%d" % rc))
         print("Wave terminó (%s) en %.0f s. Log: %s" % (msg, elapsed, round_dir / "agent.log"))
 
         # uso estimado de la wave contra el presupuesto
@@ -233,6 +248,17 @@ def cmd_run(args):
         us = usage_summary(state)
         print("[gauntlet] Uso estimado wave %d: ~%d in + %d out tokens → acumulado %d tokens / $%.2f"
               % (rnd, it, ot, us["total_tokens"], us["cost_usd"]))
+
+        # checkpoint: la wave terminó pero aún no se verificó. Se guarda el estado
+        # ahora para que un cierre a mitad de verificación no pierda el avance.
+        state["round"] = rnd - 1
+        state.setdefault("waves", []).append({
+            "round": rnd, "rc": rc, "elapsed": round(elapsed, 1),
+            "passed": None, "total": None, "verdict": "…",
+            "score": None, "timed_out": timed_out, "stopped": stopped,
+            "stalled": bool(stalled),
+        })
+        save_state(proj, state)
 
         results, passed, total = verify_all(cfg, proj, rnd)
         (round_dir / "verify.json").write_text(
@@ -255,10 +281,12 @@ def cmd_run(args):
         print("Score del crítico: %s"
               % ("%d/10" % score if score is not None else "(no reportado)"))
 
-        state.setdefault("waves", []).append({
+        w = state.setdefault("waves", [])[-1]
+        w.update({
             "round": rnd, "rc": rc, "elapsed": round(elapsed, 1),
             "passed": passed, "total": total, "verdict": verdict,
             "score": score, "timed_out": timed_out, "stopped": stopped,
+            "stalled": bool(stalled),
         })
         append_workbench(proj, "## Ronda %d — %s (verif %d/%d)%s"
                          % (rnd, verdict, passed, total,
@@ -274,8 +302,33 @@ def cmd_run(args):
                     (state.get("git", {}).get("commits") or []) + [{"round": rnd, "sha": commit_sha}]
                 state["waves"][-1]["sha"] = commit_sha
 
+        # --- plan: verificación de la tarea asignada a esta wave ---
+        if assigned:
+            tv = (assigned.get("verificadores") or [])
+            if tv:
+                tres, tpas, ttot = verify_cmds(cfg, proj, tv)
+                if ttot and tpas == ttot:
+                    state.setdefault("plan_done", []).append(assigned["id"])
+                    print("[gauntlet] Tarea %s completada (verificadores de la tarea OK)."
+                          % assigned["id"])
+                else:
+                    print("[gauntlet] Tarea %s NO completa (%d/%d verificadores de la tarea)."
+                          % (assigned["id"], tpas, ttot))
+            else:
+                # sin verificadores propios: se asume hecha tras su ronda (gate real: verifiers.json)
+                state.setdefault("plan_done", []).append(assigned["id"])
+                print("[gauntlet] Tarea %s marcada completada (sin verificadores propios)."
+                      % assigned["id"])
+            state["waves"][-1]["plan_task"] = assigned["id"]
+
         exito = workbench_has_exito(proj)
         success = bool(total and passed == total) or (not total and exito)
+        if plan and success:
+            hechas, totalp = plan_status(plan, state.get("plan_done", []))
+            if hechas < totalp:
+                print("[gauntlet] Verificadores globales OK pero faltan tareas del plan "
+                      "(%d/%d). Sigue el loop por el plan." % (hechas, totalp))
+                success = False
         if stopped:
             state["status"] = "stopped"
             state["round"] = rnd - 1
@@ -420,6 +473,8 @@ def cmd_status(args):
     state = load_state(proj)
     series = state.get("score_series", []) or []
     git = state.get("git", {}) or {}
+    plan = load_plan(proj)
+    pdone = state.get("plan_done", []) or []
     print(json.dumps({
         "status": state.get("status"),
         "round": state.get("round"),
@@ -432,6 +487,8 @@ def cmd_status(args):
         "visual_score_series": state.get("visual_score_series", []) or [],
         "ultimo_commit": (git.get("commits") or [{}])[-1] if git.get("commits") else None,
         "rollbacks": git.get("rollbacks") or [],
+        "plan": {"tareas": len(plan), "hechas": len(pdone),
+                 "pendiente": next_task(plan, pdone)["tarea"] if next_task(plan, pdone) else None},
         "usage": usage_summary(state),
         "created": state.get("created"),
         "updated": state.get("updated"),

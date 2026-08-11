@@ -92,7 +92,7 @@ def critics_block(cfg):
     return "\n\n".join(parts)
 
 
-def render_prompt(cfg, proj, rnd, focus):
+def render_prompt(cfg, proj, rnd, focus, plan_task=None):
     tmpl = proj / "templates" / "prompt.md"
     if not tmpl.exists():
         tmpl = SCRIPT_DIR / "templates" / "prompt.md"
@@ -108,18 +108,52 @@ def render_prompt(cfg, proj, rnd, focus):
     return (
         text.replace("{{ROUND}}", str(rnd))
         .replace("{{OBJECTIVE}}", str(cfg_get(cfg, "objective", "")))
-        .replace("{{BAR}}", str(cfg_get(cfg, "bar_description", "")).strip())
+        .replace("{{BAR}}", _bar_block(cfg, proj))
         .replace("{{BAR_DIR}}", str(proj / cfg_get(cfg, "bar_dir", "bar")))
         .replace("{{BAR_REFS}}", _bar_dir_block(cfg, proj))
         .replace("{{STACK}}", _stack_block(cfg, proj))
         .replace("{{RESEARCH}}", _research_block(proj))
         .replace("{{CRITICS}}", critics_block(cfg))
         .replace("{{FOCUS}}", focus)
+        .replace("{{PLAN_TASK}}", _plan_task_block(plan_task))
         .replace("{{VERIFIERS}}", verifiers)
         .replace("{{HISTORY}}", read_workbench_tail(proj, 60))
         .replace("{{BOUNDARIES}}", boundaries)
         .replace("{{FORBIDDEN}}", str(cfg_get(cfg, "forbidden", "")))
     )
+
+
+def _plan_task_block(task):
+    """La tarea asignada a esta wave (del research/plan.json)."""
+    if not task:
+        return ("(no hay plan de investigación — research/plan.json — o ya está "
+                "completo: sin tarea asignada para esta ronda)")
+    pv = "\n".join("- `%s`" % v for v in (task.get("verificadores") or []))
+    if not pv:
+        pv = "- (sin verificadores propios; el gate real es verifiers.json)"
+    return ("- **ID**: %s\n- **Tarea**: %s\n- **Alcance**: %s\n"
+            "- **Verificadores de la tarea**:\n%s"
+            % (task.get("id"), task.get("tarea"),
+               task.get("alcance") or "(no especificado)", pv))
+
+
+def _bar_block(cfg, proj):
+    """La barra de calidad para la misión. Si `bar_description` quedó vacío o con
+    el placeholder, usa la barra derivada de la investigación (research/bar.md) o
+    la referencia del crítico (bar/referencias.md) en su lugar."""
+    b = str(cfg_get(cfg, "bar_description", "")).strip()
+    if b and "CAMBIA ESTO" not in b:
+        return b
+    for cand in (proj / RESEARCH_DIR / "bar.md",
+                 proj / cfg_get(cfg, "bar_dir", "bar") / "referencias.md"):
+        if cand.exists():
+            txt = read_text_safe(cand).strip()
+            if txt:
+                return ("(bar_description en gauntlet.yaml vacío o con placeholder — "
+                        "se usa la barra derivada de %s)\n%s" % (cand, txt[:2000]))
+    return ("(bar_description sin definir. Proponé una barra concreta y medible y "
+            "registrala en gauntlet.yaml → bar_description, o dejá la derivación en "
+            "research/bar.md / bar/referencias.md.)")
 
 
 def _research_block(proj):

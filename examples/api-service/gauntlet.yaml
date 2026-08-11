@@ -1,0 +1,101 @@
+# Configuración del Gauntlet Loop — API REST (Hono + TypeScript + SQLite)
+# Uso: python gauntlet.py run -p examples/api-service
+
+# --- OBJECTIVE ---
+goal: "una API REST de inventario con autenticación y auditoría"
+objective: "una API REST (Hono/Node + TypeScript + SQLite) para gestionar inventario: CRUD de ítems con validación de entrada, autenticación por JWT con roles, log de auditoría en SQLite de cada mutación, y documentación OpenAPI accesible en /docs. La API corre en localhost:3000."
+
+# --- STACK ---
+stack_constraints: ["TypeScript", "Hono", "SQLite"]
+platform: ""
+
+# --- METRIC / BARRA ---
+bar_dir: bar
+bar_description: >
+  La API responde en localhost:3000 y los endpoints se prueban con tests
+  (supertest + vitest): cada verbo del CRUD, 401/403 sin token o rol insuficiente,
+  validación 400 con payload inválido, auditoría persiste cada mutación. OpenAPI
+  en /docs con los schemas al día. Sin dependencias de red externa.
+
+# --- HARNESS ---
+harness:
+  command: ["opencode"]
+  args: ["run"]
+  timeout_minutes: 30
+  stall_timeout_minutes: 10
+
+# --- FASE DE INVESTIGACIÓN ---
+research_phase: true
+auto_verifiers: true
+
+# --- VERIFICADORES GLOBALES ---
+verifiers:
+  - name: "types"
+    cmd: "npx tsc --noEmit"
+  - name: "lint"
+    cmd: "npm run lint"
+  - name: "tests"
+    cmd: "npm test"
+  - name: "smoke"
+    cmd: "npm run smoke"        # levanta la API y pega a los endpoints clave
+
+# --- CRÍTICOS ESPECIALIZADOS ---
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: >
+      Sin secretos en código ni git, sin inyección SQL, JWT con expiración y
+      manejo seguro del secreto, CORS y rate-limit básicos, sin exponer datos
+      de otros usuarios.
+  - name: "ux"
+    when: "always"
+    rubric: >
+      Contratos claros y consistentes (nombres, códigos de error, formato de
+      respuestas), errores legibles para el cliente, OpenAPI al día.
+  - name: "rendimiento"
+    when: "integration"
+    rubric: >
+      Sin N+1, índices en SQLite para las queries calientes, latencia razonable
+      en endpoints clave, paginación en listas.
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: >
+      Documentación navegable y legible en /docs, respuestas JSON consistentes.
+
+# --- CRÍTICO VISUAL (opcional: captura la doc /docs) ---
+critic_visual:
+  model: ""                     # ej. "openrouter/qwen/qwen3-vl-8b-instruct"
+  urls: ["http://localhost:3000/docs"]
+  start_cmd: "npm run dev"
+  ref: "bar/referencias.md"
+  viewport: "1280x800"
+  full_page: true
+  when: "integration"
+  min_score: 7
+  save_dir: "runs/capturas"
+  timeout_s: 120
+
+# --- BOUNDARY ---
+boundary:
+  max_waves: 8
+  max_minutes: 120
+  stagnation: 2
+
+escalation:
+  max_consecutive_failures: 3
+
+# --- GIT ---
+git:
+  enabled: true
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO ---
+budget:
+  max_cost_usd: 0
+  max_tokens: 0
+  price_per_1m_input: 3.0
+  price_per_1m_output: 15.0
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---
+forbidden: "No hagas deploy a producción, no ejecutes comandos destructivos, no uses credenciales reales, no gastes dinero, no contactes personas."

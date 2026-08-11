@@ -22,7 +22,7 @@ RESEARCH_DIR = "research"
 # Plantillas que el gobernador mantiene sincronizadas por versión.
 # Solo prompt.md y research.md: son instrucciones genéricas. NUNCA se tocan
 # gauntlet.yaml ni workbench.md (config y estado vivos del proyecto).
-TEMPLATE_VERSION = "5"
+TEMPLATE_VERSION = "6"
 TEMPLATE_FILES = ("prompt.md", "research.md")
 TEMPLATE_MARKER = ".version"
 

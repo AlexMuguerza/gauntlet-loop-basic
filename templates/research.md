@@ -53,6 +53,39 @@ Reglas para `verifiers.json`:
 - Preferí los checks de mayor valor: que compile, tests pasen, endpoints respondan, y los criterios de UX/calidad que los usuarios criticaron en la investigación.
 - Proponé entre 3 y 10 checks. Cada `cmd` se ejecutará con shell en la raíz del proyecto.
 
+- `{{RESEARCH_DIR}}/plan.json` — el **PLAN DE CONSTRUCCIÓN POR INCREMENTOS**: dividí el objetivo completo en tareas PEQUEÑAS, cada una pensada para caber en UNA sola wave (una ronda del loop). Formato EXACTO (JSON válido, nada más en el archivo):
+
+```json
+{
+  "plan": [
+    {
+      "id": "1",
+      "tarea": "Esqueleto que corre con navegación a las pantallas base",
+      "alcance": "Solo estructura, routing y layout base. Sin datos reales, sin estilos finales.",
+      "verificadores": ["flutter analyze", "flutter test"],
+      "dependencias": [],
+      "orden": 1
+    },
+    {
+      "id": "2",
+      "tarea": "Modelo de datos y persistencia local",
+      "alcance": "Esquema, migraciones y repositorio. Sin UI conectada todavía.",
+      "verificadores": ["flutter test"],
+      "dependencias": ["1"],
+      "orden": 2
+    }
+  ]
+}
+```
+
+Reglas para `plan.json`:
+- **Cada tarea debe caber en UNA wave**: si una tarea parece grande para una ronda, dividila más. Un producto de tamaño medio = 3 a 8 tareas.
+- `id`: identificador corto y único. `tarea`: qué se construye. `alcance`: límites de la tarea (qué incluye y qué NO, para que el builder no se desborde).
+- `verificadores`: 1 a 4 comandos que comprueben la tarea sola (pueden repetir comandos de verifiers.json o ser más finos). `[]` si la tarea no tiene check automático (se asume hecha tras su ronda; el gate real es verifiers.json).
+- `dependencias`: ids de tareas que deben estar completas antes. `orden`: secuencia de ejecución.
+- La última tarea debe dejar el producto completo; el proyecto queda EXITO solo cuando las tareas estén hechas Y `verifiers.json` pase entero.
+- Los comandos se ejecutan con shell en la raíz del proyecto.
+
 ## Límites
 
 - No modifiques nada fuera de `{{RESEARCH_DIR}}` y `{{BAR_DIR}}`.

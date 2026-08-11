@@ -1,0 +1,104 @@
+# Configuración del Gauntlet Loop — App móvil offline (Flutter)
+# Uso: python gauntlet.py run -p examples/mobile-app
+# Requiere Flutter SDK instalado y en PATH (verificadores de la barra).
+
+# --- OBJECTIVE ---
+goal: "una app de tareas offline con recordatorios locales persistentes"
+objective: "una app Flutter para iOS/Android que funcione 100% offline y sin cuenta: CRUD de tareas con prioridad y fechas, recordatorios con notificaciones locales que se disparan aunque el teléfono esté en modo avión, acciones desde la notificación (completar/posponer) y undo. Datos persistidos solo en el dispositivo."
+
+# --- STACK ---
+stack_constraints: ["Dart", "Flutter"]
+platform: "mobile"
+
+# --- METRIC / BARRA ---
+bar_dir: bar
+bar_description: >
+  La app compila con `flutter build apk --debug` y pasa `flutter analyze` y
+  `flutter test`. Los recordatorios se prueban con fakes del plugin de
+  notificaciones (flutter_test): programar, cancelar al completar y re-disparar
+  si no se actúa. Pantallas: lista, detalle/alta, configuración de recordatorio.
+  Sin cuenta, sin nube, sin internet.
+
+# --- HARNESS ---
+harness:
+  command: ["opencode"]
+  args: ["run"]
+  timeout_minutes: 30
+  stall_timeout_minutes: 10
+
+# --- FASE DE INVESTIGACIÓN ---
+research_phase: true
+auto_verifiers: true
+
+# --- VERIFICADORES GLOBALES ---
+verifiers:
+  - name: "analyze"
+    cmd: "flutter analyze"
+  - name: "format"
+    cmd: "dart format --set-exit-if-changed ."
+  - name: "tests"
+    cmd: "flutter test"
+  - name: "build-android"
+    cmd: "flutter build apk --debug"
+
+# --- CRÍTICOS ESPECIALIZADOS ---
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: >
+      Sin secretos en código ni git, sin datos de otros usuarios, permisos
+      solicitados con contexto, sin exfiltración de datos.
+  - name: "ux"
+    when: "always"
+    rubric: >
+      Flujo principal sin fricción, estados de carga/vacío/error/éxito claros,
+      jerarquía y copy alineados con bar/referencias.md, sin overflow en los
+      viewports de la barra.
+  - name: "rendimiento"
+    when: "integration"
+    rubric: >
+      Carga inicial razonable, sin trabajo pesado en el hilo principal, sin
+      leaks en listas largas, sin dependencias enormes innecesarias.
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: >
+      Textos legibles, targets táctiles >=48dp, soporte de lectores de pantalla,
+      contraste suficiente.
+
+# --- CRÍTICO VISUAL (opcional: requiere model con visión + app corriendo) ---
+critic_visual:
+  model: ""                     # ej. "openrouter/qwen/qwen3-vl-8b-instruct"
+  urls: []
+  start_cmd: ""                 # ej. "flutter run -d chrome" si aplica
+  ref: "bar/referencias.md"
+  viewport: "412x915"
+  full_page: true
+  when: "integration"
+  min_score: 7
+  save_dir: "runs/capturas"
+  timeout_s: 120
+
+# --- BOUNDARY ---
+boundary:
+  max_waves: 8
+  max_minutes: 120
+  stagnation: 2
+
+escalation:
+  max_consecutive_failures: 3
+
+# --- GIT ---
+git:
+  enabled: true
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO ---
+budget:
+  max_cost_usd: 0
+  max_tokens: 0
+  price_per_1m_input: 3.0
+  price_per_1m_output: 15.0
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---
+forbidden: "No hagas deploy a producción, no ejecutes comandos destructivos, no uses credenciales, no gastes dinero, no contactes personas."

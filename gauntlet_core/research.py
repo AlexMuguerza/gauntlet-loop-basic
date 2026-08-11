@@ -50,7 +50,7 @@ def do_research(cfg, proj):
     (proj / RESEARCH_DIR).mkdir(parents=True, exist_ok=True)
     print("== Fase de investigación (búsqueda de similares + opiniones + barra + stack + verifiers) ==", flush=True)
     mission = research_prompt(cfg, proj)
-    rc, elapsed, timed_out, stopped, run_dir = launch_wave(
+    rc, elapsed, timed_out, stopped, stalled, run_dir = launch_wave(
         cfg, proj, mission, 0, out_dir=proj / RESEARCH_DIR / ".run"
     )
     print("Investigación finalizó (exit=%d, %.0f s). Log: %s" % (rc, elapsed, run_dir / "agent.log"))
@@ -62,7 +62,7 @@ def do_research(cfg, proj):
     us = usage_summary(state)
     print("[gauntlet] Uso estimado investigación: ~%d in + %d out tokens → acumulado %d tokens / $%.2f"
           % (it, ot, us["total_tokens"], us["cost_usd"]))
-    for name in ("report.md", "bar.md", "stack.md", "verifiers.json"):
+    for name in ("report.md", "bar.md", "stack.md", "verifiers.json", "plan.json"):
         f = proj / RESEARCH_DIR / name
         print(("OK  " if f.exists() else "FALTA") + " " + str(f))
     vj = proj / RESEARCH_DIR / "verifiers.json"
@@ -72,4 +72,12 @@ def do_research(cfg, proj):
             print("Verificaciones propuestas por la investigación: %d" % len(extra))
         except (json.JSONDecodeError, TypeError):
             print("AVISO: verifiers.json no es JSON válido. Se ignorará.")
+    pj = proj / RESEARCH_DIR / "plan.json"
+    if pj.exists():
+        try:
+            data = json.loads(read_text_safe(pj))
+            tareas = data.get("plan") if isinstance(data, dict) else None
+            print("Plan de construcción: %d tareas definidas." % (len(tareas) if isinstance(tareas, list) else 0))
+        except (json.JSONDecodeError, TypeError):
+            print("AVISO: plan.json no es JSON válido. Se ignorará (el loop avanza sin plan).")
     return rc == 0

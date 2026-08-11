@@ -32,6 +32,9 @@ harness:
   command: ["opencode"]
   args: ["run"]
   timeout_minutes: 30
+  stall_timeout_minutes: 10     # si el log del agente no crece en N minutos, la
+                                # wave se termina como ATRASCADA (watchdog de stall).
+                                # 0 = desactiva el watchdog.
 
 # --- FASE DE INVESTIGACIÓN AUTÓNOMA ----------------------------------------
 research_phase: true            # si falta research/, el `run` investiga solo

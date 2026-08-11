@@ -34,6 +34,17 @@ Usá el reporte de investigación como fuente de requisitos: evitar las quejas r
 4. Si una pieza es acoplada a otra, mantené un único dueño secuencial: no fan-out de sistemas fuertemente acoplados.
 5. Terminá la ronda con un pase de integración de un agente fresco que revise el todo, resuelva conflictos y suavice costuras sin rediseñar.
 
+## Alcance de esta ronda (incremento verificable)
+
+NO intentes terminar TODO el objetivo en una sola ronda. Cada ronda entrega UN
+incremento chico que se pueda verificar con los comandos de abajo y comparar contra
+la barra. La ronda 1 solo establece la línea base más pequeña que corra y pase los
+verificadores (o el esqueleto mínimo); las rondas siguientes cierran brechas de a
+una, empezando por la más grande que muestren los verificadores. Si el objetivo
+completo no cabe en una ronda, así está bien: el gobernador avanza ronda a ronda
+hasta que todos los verificadores pasen juntos. Al cerrar la ronda, dejá el estado
+consistente y en `workbench.md` anotá qué incremento quedó y cuál es el siguiente.
+
 ## Críticos especializados (despachados por el líder)
 
 {{CRITICS}}
@@ -52,6 +63,15 @@ corriendo (Playwright) y lo puntúa con un modelo con visión a ciegas contra
 ## Foco de esta ronda
 
 {{FOCUS}}
+
+## Tarea de esta ronda (del plan de investigación)
+
+{{PLAN_TASK}}
+
+Completá **solo la tarea asignada** y dejá el proyecto en estado consistente
+(que corra y que los verificadores de la tarea pasen). No avances a las tareas
+siguientes del plan: la próxima ronda continúa el plan. Si la tarea no se puede
+completar en esta ronda, dejá el avance parcial y la siguiente ronda la retoma.
 
 ## Verificadores que deciden ÉXITO (el gobernador los ejecuta tras la ronda)
 

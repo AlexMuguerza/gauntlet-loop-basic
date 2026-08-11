@@ -112,6 +112,13 @@ def launch_wave(cfg, proj, mission_text, rnd, out_dir=None):
             "· codex: `npm i -g @openai/codex`) o ajustá `harness` en gauntlet.yaml."
             % cmd[0])
     timeout_min = h.get("timeout_minutes", 30)
+    # Watchdog de atascado: si el log no crece durante N minutos, la wave se da
+    # por estancada (el harness quedó imprimiendo heartbeats sin producir trabajo).
+    stall_min = h.get("stall_timeout_minutes") or 0
+    try:
+        stall_min = float(stall_min)
+    except (TypeError, ValueError):
+        stall_min = 0.0
     round_dir = Path(out_dir) if out_dir else proj / ROUNDS_DIR / ("round_%02d" % rnd)
     round_dir.mkdir(parents=True, exist_ok=True)
     mission = round_dir / "mission.md"
@@ -134,6 +141,8 @@ def launch_wave(cfg, proj, mission_text, rnd, out_dir=None):
     print("[gauntlet] Misión: %s  (log: %s)" % (mission, round_dir / "agent.log"), flush=True)
     offset = 0
     last_beat = time.time()
+    last_growth = time.time()
+    max_size = 0
     try:
         try:
             proc = subprocess.Popen(
@@ -143,7 +152,7 @@ def launch_wave(cfg, proj, mission_text, rnd, out_dir=None):
             )
         except FileNotFoundError:
             print("[gauntlet] ERROR: no se pudo ejecutar el harness: %s" % cmd[0], flush=True)
-            return 127, time.time() - started, False, False, round_dir
+            return 127, time.time() - started, False, False, False, round_dir
         if stdin_text is not None:
             try:
                 proc.stdin.write(stdin_text.encode("utf-8"))
@@ -156,11 +165,21 @@ def launch_wave(cfg, proj, mission_text, rnd, out_dir=None):
                 offset = _stream_log(round_dir / "agent.log", offset)
                 print("[gauntlet] Proceso terminó (exit=%d) tras %d s."
                       % (rc, int(time.time() - started)), flush=True)
-                return rc, time.time() - started, False, False, round_dir
+                return rc, time.time() - started, False, False, False, round_dir
             except subprocess.TimeoutExpired:
                 pass
             offset = _stream_log(round_dir / "agent.log", offset)
             now = time.time()
+            size = _log_size(round_dir / "agent.log")
+            if size > max_size:
+                max_size = size
+                last_growth = now
+            if stall_min and (now - last_growth) > stall_min * 60:
+                print("[gauntlet] ATRASCADO: el log no crece desde hace %.0f min "
+                      "(última línea: %s). Terminando la wave."
+                      % (stall_min, _tail_line(round_dir / "agent.log")), flush=True)
+                _terminate(proc)
+                return -1, time.time() - started, False, False, True, round_dir
             if now - last_beat >= 15:
                 mm, ss = divmod(int(now - started), 60)
                 print("[gauntlet] %02d:%02d — agente trabajando… última línea: %s"
@@ -168,14 +187,21 @@ def launch_wave(cfg, proj, mission_text, rnd, out_dir=None):
                 last_beat = now
             if stop_flag(proj).exists():
                 _terminate(proc)
-                return -1, time.time() - started, False, True, round_dir
+                return -1, time.time() - started, False, True, False, round_dir
             if timeout_min and (time.time() - started) > timeout_min * 60:
                 _terminate(proc)
-                return -1, time.time() - started, True, False, round_dir
+                return -1, time.time() - started, True, False, False, round_dir
     finally:
         logf.close()
         if proc and proc.poll() is None:
             _terminate(proc)
+
+
+def _log_size(path):
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
 
 
 def _stream_log(path, offset):

@@ -1,0 +1,102 @@
+# Configuración del Gauntlet Loop — SaaS web (Next.js + TypeScript + PostgreSQL)
+# Uso: python gauntlet.py run -p examples/web-saas
+
+# --- OBJECTIVE ---
+goal: "un SaaS web de gestión de suscripciones con dashboard y alertas por email"
+objective: "una app web (Next.js + TypeScript + PostgreSQL) donde un equipo gestione suscripciones de clientes: CRUD de clientes y planes, dashboard con métricas reales, alertas automáticas de vencimiento. Sin deploy a producción."
+
+# --- STACK ---
+stack_constraints: ["TypeScript", "Next.js", "PostgreSQL"]
+platform: "web"
+
+# --- METRIC / BARRA ---
+bar_dir: bar
+bar_description: >
+  La app corre con `npm run dev` en localhost:3000. Flujos verificables contra la
+  barra: alta de un cliente en <=5 pasos sin fricción, el dashboard muestra KPIs
+  reales leídos de la BD (no hardcodeados), la alerta de vencimiento se dispara a
+  tiempo (test), y las rutas principales pasan Lighthouse >=90 en rendimiento.
+  Sin credenciales ni datos sensibles en el código.
+
+# --- HARNESS ---
+harness:
+  command: ["opencode"]
+  args: ["run"]
+  timeout_minutes: 30
+  stall_timeout_minutes: 10
+
+# --- FASE DE INVESTIGACIÓN ---
+research_phase: true
+auto_verifiers: true
+
+# --- VERIFICADORES GLOBALES ---
+verifiers:
+  - name: "types"
+    cmd: "npx tsc --noEmit"
+  - name: "lint"
+    cmd: "npm run lint"
+  - name: "build"
+    cmd: "npm run build"
+  - name: "tests"
+    cmd: "npm test"
+
+# --- CRÍTICOS ESPECIALIZADOS ---
+critics:
+  - name: "seguridad"
+    when: "always"
+    rubric: >
+      Sin secretos en código ni git, sin inyección SQL, entradas validadas,
+      salidas escapadas, auth con buenas prácticas de sesión.
+  - name: "ux"
+    when: "always"
+    rubric: >
+      Flujo principal sin fricción, estados de carga/vacío/error/éxito claros,
+      dashboard legible, jerarquía y copy alineados con bar/referencias.md.
+  - name: "rendimiento"
+    when: "integration"
+    rubric: >
+      Lighthouse >=90 en rutas principales, sin bundlo gigante, queries N+1
+      resueltas con caché/índices, métricas de la barra.
+  - name: "accesibilidad"
+    when: "integration"
+    rubric: >
+      Estructura semántica, navegable con teclado, contraste y foco visible,
+      WCAG AA como piso.
+
+# --- CRÍTICO VISUAL (activálo con un model con visión) ---
+critic_visual:
+  model: ""                     # ej. "openrouter/qwen/qwen3-vl-8b-instruct"
+  urls: ["http://localhost:3000"]
+  start_cmd: "npm run dev"
+  ref: "bar/referencias.md"
+  viewport: "1280x800"
+  full_page: true
+  when: "integration"
+  min_score: 7
+  save_dir: "runs/capturas"
+  timeout_s: 120
+
+# --- BOUNDARY ---
+boundary:
+  max_waves: 8
+  max_minutes: 120
+  stagnation: 2
+
+escalation:
+  max_consecutive_failures: 3
+
+# --- GIT ---
+git:
+  enabled: true
+  rollback_on_escalation: true
+
+# --- PRESUPUESTO ---
+budget:
+  max_cost_usd: 0
+  max_tokens: 0
+  price_per_1m_input: 3.0
+  price_per_1m_output: 15.0
+  estimate_chars_per_token: 4
+
+# --- PERMISOS ---
+forbidden: "No hagas deploy a producción, no ejecutes comandos destructivos, no uses credenciales, no gastes dinero, no contactes personas."
